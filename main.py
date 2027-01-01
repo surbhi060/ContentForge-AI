@@ -1,673 +1,381 @@
-
-import os
-import json
-import time
-from datetime import datetime
-
-from dotenv import load_dotenv
-from google import genai
-
-from prompt import build_caption_prompt
+from quality_analyzer import QualityAnalyzer
+from generator import ContentGenerator
+from history import ContentHistory
+from brand_voice import BrandVoice
 
 
-# =====================================================
-# CONTENTFORGE 2.0 - CONFIGURATION
-# =====================================================
+# ==========================================
+# CONTENTFORGE AI - WEEK 2
+# MAIN APPLICATION
+# ==========================================
 
-load_dotenv()
+generator = ContentGenerator()
+history = ContentHistory()
+brand_manager = BrandVoice()
+quality_analyzer = QualityAnalyzer()
 
-API_KEY = os.getenv("GEMINI_API_KEY")
-
-MODEL = "gemini-3.5-flash-lite"
-
-HISTORY_FILE = "history.json"
-SAVED_FILE = "saved_captions.txt"
-
-if not API_KEY:
-    raise SystemExit(
-        "API key not found! Check your .env file."
-    )
-
-client = genai.Client(api_key=API_KEY)
+last_content = None
 
 
-# =====================================================
-# GLOBAL APPLICATION STATE
-# =====================================================
-
-last_request = None
-last_captions = None
-
-
-# =====================================================
-# TERMINAL DISPLAY
-# =====================================================
-
-def display_banner():
-
-    print("\n")
-    print("=" * 55)
+def show_header():
+    print("\n" + "=" * 58)
     print("                 CONTENTFORGE AI")
-    print("          PROMPT-POWERED CONTENT GENERATOR")
-    print("=" * 55)
+    print("          AI-POWERED CONTENT GENERATOR")
+    print("=" * 58)
     print("           Your Ideas. Our Intelligence.")
-    print("=" * 55)
+    print("=" * 58)
 
-
-def display_menu():
-
-    print("\nMAIN MENU")
-    print("-" * 40)
-
-    print("1. Generate New Content")
-    print("2. Regenerate Last Content")
-    print("3. View Generation History")
-    print("4. View Saved Captions")
-    print("5. Exit")
-
-    print("-" * 40)
-
-
-# =====================================================
-# HISTORY MANAGEMENT
-# =====================================================
-
-def load_history():
-
-    if not os.path.exists(HISTORY_FILE):
-        return []
-
-    try:
-
-        with open(HISTORY_FILE, "r", encoding="utf-8") as file:
-            data = json.load(file)
-
-        if isinstance(data, list):
-            return data
-
-        print("Warning: Invalid history format.")
-        return []
-
-    except (json.JSONDecodeError, OSError):
-
-        print("Warning: Could not read history file.")
-        return []
-
-
-def save_history(entry):
-
-    history = load_history()
-
-    history.append(entry)
-
-    try:
-
-        with open(HISTORY_FILE, "w", encoding="utf-8") as file:
-
-            json.dump(
-                history,
-                file,
-                indent=4,
-                ensure_ascii=False
-            )
-
-    except OSError as error:
-
-        print(f"Could not save history: {error}")
-
-
-def view_history():
-
-    history = load_history()
-
-    print("\n========== GENERATION HISTORY ==========")
-
-    if not history:
-        print("No generation history available.")
-        return
-
-    for index, item in enumerate(history, start=1):
-
-        print(f"\nGeneration {index}")
-
-        print(f"Topic: {item.get('topic', 'N/A')}")
-        print(f"Platform: {item.get('platform', 'N/A')}")
-        print(f"Tone: {item.get('tone', 'N/A')}")
-        print(f"Length: {item.get('length', 'N/A')}")
-        print(f"Audience: {item.get('audience', 'N/A')}")
-        print(f"Date: {item.get('timestamp', 'N/A')}")
-
-        print("-" * 40)
-
-
-# =====================================================
-# GEMINI AI CONTENT GENERATION
-# =====================================================
-
-def generate_caption(topic, platform, tone, length, audience):
-
-    prompt = build_caption_prompt(
-        topic,
-        platform,
-        tone,
-        length,
-        audience
-    )
-
-    max_attempts = 3
-
-    for attempt in range(1, max_attempts + 1):
-
-        try:
-
-            print("\nCONTENTFORGE IS WORKING...")
-            print("Correcting input and generating content.")
-            print("Please wait...\n")
-
-            response = client.models.generate_content(
-                model=MODEL,
-                contents=prompt
-            )
-
-            if not response.text:
-
-                print("The AI returned an empty response.")
-                return None
-
-            captions = response.text.strip()
-
-            # Save successful generation to history
-
-            entry = {
-
-                "topic": topic,
-                "platform": platform,
-                "tone": tone,
-                "length": length,
-                "audience": audience,
-
-                "captions": captions,
-
-                "timestamp": datetime.now().strftime(
-                    "%Y-%m-%d %H:%M:%S"
-                )
-            }
-
-            save_history(entry)
-
-            print("Content generated successfully!")
-
-            return captions
-
-        except Exception as error:
-
-            error_message = str(error)
-
-            # Retry temporary server errors
-
-            if "503" in error_message and attempt < max_attempts:
-
-                wait_time = attempt * 3
-
-                print(
-                    f"Gemini is temporarily busy. "
-                    f"Retrying in {wait_time} seconds..."
-                )
-
-                time.sleep(wait_time)
-
-            else:
-
-                print("\nSomething went wrong!")
-                print(f"Error: {error}")
-
-                print(
-                    "Check your API key, internet connection "
-                    "and model availability."
-                )
-
-                return None
-
-    return None
-
-
-# =====================================================
-# PLATFORM SELECTION
-# =====================================================
-
-def choose_platform():
-
-    platforms = {
-
-        "1": "Instagram",
-        "2": "LinkedIn",
-        "3": "X"
-
-    }
-
-    print("\nSELECT PLATFORM")
-
-    for key, value in platforms.items():
-
-        print(f"{key}. {value}")
-
-    while True:
-
-        choice = input("Choose platform: ").strip()
-
-        if choice in platforms:
-
-            return platforms[choice]
-
-        print("Invalid choice. Please try again.")
-
-
-# =====================================================
-# TONE SELECTION
-# =====================================================
 
 def choose_tone():
+    print("\nSelect Tone:")
+    print("1. Creative")
+    print("2. Professional")
+    print("3. Casual")
+    print("4. Humorous")
 
-    tones = {
-
+    choices = {
         "1": "Creative",
         "2": "Professional",
         "3": "Casual",
         "4": "Humorous"
-
     }
 
-    print("\nSELECT CONTENT TONE")
-
-    for key, value in tones.items():
-
-        print(f"{key}. {value}")
-
     while True:
+        choice = input("Enter choice: ").strip()
+        if choice in choices:
+            return choices[choice]
+        print("Invalid choice. Try again.")
 
-        choice = input("Choose tone: ").strip()
-
-        if choice in tones:
-
-            return tones[choice]
-
-        print("Invalid choice. Please try again.")
-
-
-# =====================================================
-# CAPTION LENGTH SELECTION
-# =====================================================
-
-def choose_length():
-
-    lengths = {
-
-        "1": "Short",
-        "2": "Medium",
-        "3": "Long"
-
-    }
-
-    print("\nSELECT CAPTION LENGTH")
-
-    print("1. Short")
-    print("2. Medium")
-    print("3. Long")
-
-    while True:
-
-        choice = input("Choose caption length: ").strip()
-
-        if choice in lengths:
-
-            return lengths[choice]
-
-        print("Invalid choice. Please try again.")
-
-
-# =====================================================
-# TARGET AUDIENCE SELECTION
-# =====================================================
 
 def choose_audience():
+    print("\nSelect Target Audience:")
+    print("1. Students")
+    print("2. Recruiters")
+    print("3. Developers")
+    print("4. Entrepreneurs")
+    print("5. General Audience")
 
-    audiences = {
-
+    choices = {
         "1": "Students",
         "2": "Recruiters",
         "3": "Developers",
         "4": "Entrepreneurs",
-        "5": "General audience",
-        "6": "Custom audience"
-
+        "5": "General Audience"
     }
 
-    print("\nSELECT TARGET AUDIENCE")
+    while True:
+        choice = input("Enter choice: ").strip()
+        if choice in choices:
+            return choices[choice]
+        print("Invalid choice. Try again.")
 
-    for key, value in audiences.items():
 
-        print(f"{key}. {value}")
+def choose_length():
+    print("\nSelect Content Length:")
+    print("1. Short")
+    print("2. Medium")
+    print("3. Long")
+
+    choices = {
+        "1": "Short",
+        "2": "Medium",
+        "3": "Long"
+    }
 
     while True:
-
-        choice = input("Choose target audience: ").strip()
-
-        if choice not in audiences:
-
-            print("Invalid choice. Please try again.")
-            continue
-
-        if choice == "6":
-
-            custom_audience = input(
-                "Describe your target audience: "
-            ).strip()
-
-            if custom_audience:
-
-                return custom_audience
-
-            print("Audience cannot be empty.")
-            continue
-
-        return audiences[choice]
+        choice = input("Enter choice: ").strip()
+        if choice in choices:
+            return choices[choice]
+        print("Invalid choice. Try again.")
 
 
-# =====================================================
-# DISPLAY GENERATED CONTENT
-# =====================================================
+def choose_brand_voice():
+    if not brand_manager.profiles:
+        print("\nNo saved brand profiles.")
+        return "Not specified"
 
-def display_captions(captions):
+    print("\nAvailable Brand Profiles:")
+    names = list(brand_manager.profiles.keys())
 
-    print("\n")
+    for index, name in enumerate(names, start=1):
+        print(f"{index}. {name}")
 
-    print("=" * 55)
-    print("               GENERATED CONTENT")
-    print("=" * 55)
+    print("0. Use default brand voice")
 
-    print(captions)
+    while True:
+        choice = input("Choose a profile: ").strip()
 
-    print("=" * 55)
+        if choice == "0":
+            return "Not specified"
 
+        if choice.isdigit() and 1 <= int(choice) <= len(names):
+            profile_name = names[int(choice) - 1]
+            profile = brand_manager.get_profile(profile_name)
 
-# =====================================================
-# SAVE CAPTIONS
-# =====================================================
+            return (
+                f"{profile_name}: "
+                f"{profile.get('personality', '')}. "
+                f"Tone: {profile.get('tone', '')}. "
+                f"Audience: {profile.get('audience', '')}."
+            )
 
-def save_caption(captions):
-
-    try:
-
-        with open(SAVED_FILE, "a", encoding="utf-8") as file:
-
-            file.write("\n")
-            file.write("=" * 55 + "\n")
-            file.write(captions)
-            file.write("\n")
-
-        print("\nCaptions saved successfully!")
-
-    except OSError as error:
-
-        print(f"Could not save captions: {error}")
+        print("Invalid choice. Try again.")
 
 
-# =====================================================
-# VIEW SAVED CAPTIONS
-# =====================================================
+def generate_content(content_type):
+    global last_content
 
-def view_saved_captions():
-
-    if not os.path.exists(SAVED_FILE):
-
-        print("\nNo saved captions found.")
-        return
-
-    try:
-
-        with open(SAVED_FILE, "r", encoding="utf-8") as file:
-
-            content = file.read()
-
-        if content.strip():
-
-            print("\n========== SAVED CAPTIONS ==========")
-            print(content)
-
-        else:
-
-            print("\nNo saved captions found.")
-
-    except OSError as error:
-
-        print(f"Could not read saved captions: {error}")
-
-
-# =====================================================
-# COPY CAPTIONS
-# =====================================================
-
-def copy_caption(captions):
-
-    try:
-
-        import pyperclip
-
-        pyperclip.copy(captions)
-
-        print("\nCaptions copied to clipboard!")
-
-    except ImportError:
-
-        print("Install pyperclip to use clipboard functionality.")
-
-    except Exception as error:
-
-        print(f"Clipboard copying failed: {error}")
-
-
-# =====================================================
-# NEW CONTENT GENERATION WORKFLOW
-# =====================================================
-
-def create_content():
-
-    global last_request, last_captions
-
-    print("\n========== NEW CONTENT GENERATION ==========")
+    print("\n" + "-" * 45)
+    print(f"GENERATE {content_type.upper()}")
+    print("-" * 45)
 
     topic = input("\nEnter your topic: ").strip()
 
     if not topic:
-
         print("Topic cannot be empty.")
         return
 
-    if len(topic) > 500:
+    tone = choose_tone()
+    audience = choose_audience()
 
-        print("Topic must be under 500 characters.")
+    length = "Medium"
+    brand_voice = "Not specified"
+
+    if content_type == "caption":
+        length = choose_length()
+        brand_voice = choose_brand_voice()
+
+    print("\nGenerating your content...")
+    print("Please wait.\n")
+
+    try:
+        output = generator.generate(
+            content_type=content_type,
+            topic=topic,
+            tone=tone,
+            audience=audience,
+            length=length,
+            brand_voice=brand_voice
+        )
+
+        print("=" * 58)
+        print(f"GENERATED {content_type.upper()}")
+        print("=" * 58)
+        print(output)
+        print("=" * 58)
+
+         # Analyze generated content quality
+        print("\n========== CONTENT QUALITY REPORT ==========")
+        quality_analyzer.display_report(
+        output,
+        content_type
+    )
+       
+
+
+        history.add_content(
+            content_type=content_type,
+            topic=topic,
+            output=output
+        )
+
+        last_content = {
+            "type": content_type,
+            "topic": topic,
+            "tone": tone,
+            "audience": audience,
+            "length": length,
+            "brand_voice": brand_voice,
+            "output": output
+        }
+
+        print("\nContent generated and added to history!")
+
+    except Exception as error:
+        print(f"\nUnable to generate content: {error}")
+
+
+def regenerate_content():
+    global last_content
+
+    if last_content is None:
+        print("\nNo previous content available to regenerate.")
         return
 
-    # Collect user preferences
+    print("\n========== REGENERATE CONTENT ==========")
+    print(f"Content Type: {last_content['type']}")
+    print(f"Original Topic: {last_content['topic']}")
+    print("\nChoose a modification:")
+    print("1. Make it shorter")
+    print("2. Make it more engaging")
+    print("3. Make it more professional")
+    print("4. Add more detail")
+    print("5. Enter a custom instruction")
+    print("0. Cancel")
 
-    platform = choose_platform()
+    choices = {
+        "1": "Make the content shorter while preserving its main message.",
+        "2": "Make the content more engaging and attention-grabbing.",
+        "3": "Rewrite the content in a more professional tone.",
+        "4": "Add useful detail and make the content more informative."
+    }
 
-    tone = choose_tone()
+    choice = input("\nEnter choice: ").strip()
 
-    length = choose_length()
+    if choice == "0":
+        return
 
-    audience = choose_audience()
- 
-    # Generate content
+    if choice == "5":
+        instruction = input("Enter your instruction: ").strip()
+        if not instruction:
+            print("Instruction cannot be empty.")
+            return
+    elif choice in choices:
+        instruction = choices[choice]
+    else:
+        print("Invalid choice.")
+        return
 
-    captions = generate_caption(
-        topic,
-        platform,
+    print("\nRegenerating content...")
+
+    try:
+        output = generator.generate(
+            content_type=last_content["type"],
+            topic=last_content["topic"],
+            tone=last_content["tone"],
+            audience=last_content["audience"],
+            length=last_content["length"],
+            brand_voice=last_content["brand_voice"],
+            extra_instruction=instruction
+        )
+
+        print("\n========== REGENERATED CONTENT ==========")
+        print(output)
+        print("=" * 58)
+        # Analyze regenerated content quality
+        print("\n========== CONTENT QUALITY REPORT ==========")
+        
+        quality_analyzer.display_report(
+        output,
+        last_content["type"]
+)
+
+        history.add_content(
+            content_type=last_content["type"],
+            topic=last_content["topic"],
+            output=output
+        )
+
+        last_content["output"] = output
+
+        print("\nRegenerated content added to history!")
+
+    except Exception as error:
+        print(f"\nRegeneration failed: {error}")
+
+
+def view_history():
+    history.view_history()
+
+
+def create_brand_profile():
+    print("\n========== CREATE BRAND PROFILE ==========")
+
+    name = input("Enter profile name: ").strip()
+    personality = input("Describe the brand personality: ").strip()
+    tone = input("Preferred tone: ").strip()
+    audience = input("Target audience: ").strip()
+
+    if not all([name, personality, tone, audience]):
+        print("\nAll fields are required.")
+        return
+
+    brand_manager.create_profile(
+        name,
+        personality,
         tone,
-        length,
         audience
     )
 
-    if captions:
 
-        last_request = {
-
-            "topic": topic,
-            "platform": platform,
-            "tone": tone,
-            "length": length,
-            "audience": audience
-
-        }
-
-        last_captions = captions
-
-        display_captions(captions)
-
-        post_generation_menu()
-
-
-# =====================================================
-# REGENERATE CONTENT
-# =====================================================
-
-def regenerate_content():
-
-    global last_captions
-
-    if not last_request:
-
-        print("\nGenerate content first!")
-        return
-
-    print("\nGenerating fresh alternatives...")
-
-    captions = generate_caption(
-
-        last_request["topic"],
-        last_request["platform"],
-        last_request["tone"],
-        last_request["length"],
-        last_request["audience"]
-
-    )
-
-    if captions:
-
-        last_captions = captions
-
-        display_captions(captions)
-
-
-# =====================================================
-# POST-GENERATION MENU
-# =====================================================
-
-def post_generation_menu():
-
+def manage_brand_profiles():
     while True:
+        print("\n========== BRAND VOICE MANAGER ==========")
+        print("1. Create Brand Profile")
+        print("2. View Brand Profiles")
+        print("3. Return to Main Menu")
 
-        print("\nWHAT WOULD YOU LIKE TO DO?")
-
-        print("1. Regenerate captions")
-        print("2. Save captions")
-        print("3. Copy captions")
-        print("4. Return to main menu")
-
-        choice = input("\nSelect option: ").strip()
+        choice = input("\nEnter choice: ").strip()
 
         if choice == "1":
-
-            regenerate_content()
-
+            create_brand_profile()
         elif choice == "2":
-
-            if last_captions:
-
-                save_caption(last_captions)
-
+            brand_manager.view_profiles()
         elif choice == "3":
-
-            if last_captions:
-
-                copy_caption(last_captions)
-
-        elif choice == "4":
-
-            return
-
+            break
         else:
+            print("Invalid choice. Try again.")
 
-            print("Invalid option. Try again.")
-
-
-# =====================================================
-# MAIN APPLICATION
-# =====================================================
 
 def main():
-
-    display_banner()
+    show_header()
 
     while True:
-        display_menu()
+        print("\nMAIN MENU")
+        print("-" * 45)
+        print("1. Generate Social Media Caption")
+        print("2. Generate X (Twitter) Post")
+        print("3. Generate Blog Outline")
+        print("4. View Generation History")
+        print("5. Regenerate Last Content")
+        print("6. Manage Brand Voice Profiles")
+        print("7. Save and Exit")
+        print("-" * 45)
 
-        choice = input("\nEnter your choice: ").strip()
+        choice = input("Enter your choice: ").strip()
 
         if choice == "1":
-
-            create_content()
+            generate_content("caption")
 
         elif choice == "2":
-
-            if last_request:
-
-                regenerate_content()
-
-                if last_captions:
-
-                    post_generation_menu()
-
-            else:
-
-                print("\nGenerate content first!")
+            generate_content("tweet")
 
         elif choice == "3":
-
-            view_history()
+            generate_content("blog")
 
         elif choice == "4":
-
-            view_saved_captions()
+            view_history()
 
         elif choice == "5":
+            regenerate_content()
+
+        elif choice == "6":
+            manage_brand_profiles()
+
+        elif choice == "7":
+            print("\nSaving generation history...")
+
+            if history.save_history():
+                print("History saved successfully.")
 
             print("\nThank you for using ContentForge AI!")
-            print("Your ideas deserve great content.")
             print("Keep creating. Keep innovating.")
-
             break
 
         else:
+            print("\nInvalid choice. Please select 1-7.")
 
-            print("\nInvalid choice. Select an option from 1 to 5.")
-
-
-# =====================================================
-# APPLICATION ENTRY POINT
-# =====================================================
 
 if __name__ == "__main__":
-
     try:
-
         main()
 
     except KeyboardInterrupt:
-
-        print("\n\nContentForge closed by user.")
+        print("\n\nApplication interrupted.")
+        print("Saving generation history...")
+        history.save_history()
+        print("Goodbye!")
 
     except Exception as error:
-
-        print(f"\nUnexpected application error: {error}")
-
+        print(f"\nApplication error: {error}")
+        history.save_history()
